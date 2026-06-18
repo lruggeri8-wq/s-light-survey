@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>S-Light · Shared space survey</title>
+
+<!-- Tailwind (Play CDN) -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Fonts: Bricolage Grotesque (display) · Inter (body) · IBM Plex Mono (readouts) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          display: ['"Bricolage Grotesque"', 'system-ui', 'sans-serif'],
+          body: ['Inter', 'system-ui', 'sans-serif'],
+          mono: ['"IBM Plex Mono"', 'monospace'],
+        },
+        colors: {
+          ink: '#15110D', ink2: '#1F1A14', paper: '#FBFAF7', paper2: '#F1EEE8',
+          amber: '#EFA14C', amberdeep: '#D9822B', mutedark: '#C7BBA9', mutelight: '#6C6457',
+        },
+      },
+    },
+  };
+</script>
+
+<style>
+  :root {
+    /* Default stage = Focus (cool, crisp daylight), same as the landing hero */
+    --glow-core: #CFE6FF;
+    --glow-edge: #6FA9E8;
+    --ambient: rgba(120,170,230,0.10);
+  }
+
+  html, body { height: 100%; }
+  body { font-family: 'Inter', system-ui, sans-serif; }
+  .display { font-family: 'Bricolage Grotesque', sans-serif; letter-spacing: -0.02em; }
+  .mono { font-family: 'IBM Plex Mono', monospace; }
+
+  /* The signature: the room glow that shifts with the chosen scene */
+  .sl-stage {
+    background:
+      radial-gradient(120% 90% at 50% 6%, var(--glow-core) 0%, transparent 42%),
+      radial-gradient(95% 70% at 50% 0%, var(--glow-edge) 0%, transparent 55%),
+      #15110D;
+    transition: background 900ms cubic-bezier(.4,0,.2,1);
+  }
+  .sl-stage::before {
+    content: "";
+    position: absolute; inset: 0;
+    background: radial-gradient(60% 50% at 50% -6%, var(--glow-core) 0%, transparent 60%);
+    opacity: .5; mix-blend-mode: screen; pointer-events: none;
+    animation: breathe 7s ease-in-out infinite;
+    transition: background 900ms cubic-bezier(.4,0,.2,1);
+  }
+  @keyframes breathe {
+    0%,100% { opacity: .40; transform: scale(1); }
+    50%     { opacity: .60; transform: scale(1.04); }
+  }
+
+  /* Selectable options, same language as the landing scene pills */
+  .opt {
+    transition: color .25s ease, background .25s ease, border-color .25s ease, box-shadow .25s ease, transform .12s ease;
+    color: #C7BBA9;
+    border: 1px solid rgba(255,255,255,0.20);
+    background: rgba(255,255,255,0.03);
+  }
+  .opt:hover { color:#fff; border-color: rgba(255,255,255,0.42); }
+  .opt:active { transform: scale(.985); }
+  .opt[aria-pressed="true"] {
+    background: rgba(255,255,255,0.10);
+    border-color: rgba(255,255,255,0.60);
+    color:#fff;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.06), 0 10px 34px -14px var(--glow-edge);
+  }
+
+  .field {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.20);
+    color:#fff;
+    transition: background .25s ease, border-color .25s ease;
+  }
+  .field::placeholder { color: rgba(255,255,255,0.38); }
+  .field:focus { background: rgba(255,255,255,0.10); border-color: rgba(255,255,255,0.45); outline: none; }
+
+  /* swatch ring on select */
+  .swatch { transition: transform .12s ease, box-shadow .2s ease; }
+  .swatch:hover { transform: translateY(-2px); }
+  .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px #15110D, 0 0 0 4px #fff; }
+
+  .temp-dot { box-shadow: 0 0 22px -2px currentColor; }
+
+  /* card swap */
+  #card { transition: opacity .28s ease, transform .28s ease; }
+  #card.swap-out { opacity: 0; transform: translateY(10px); }
+
+  /* progress */
+  #bar { transition: width .45s cubic-bezier(.4,0,.2,1); }
+
+  .readout-swap { transition: opacity .3s ease; }
+  .readout-swap.out { opacity: 0; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sl-stage::before { animation: none; }
+    #card, #bar, .readout-swap { transition: none; }
+  }
+
+  button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible {
+    outline: 2px solid #EFA14C; outline-offset: 3px; border-radius: 6px;
+  }
+
+  /* hide number input artifacts, keep scroll comfortable */
+  ::-webkit-scrollbar { width: 0; height: 0; }
+</style>
+</head>
+
+<body class="text-white antialiased">
+
+<!-- Fixed glowing stage -->
+<div class="sl-stage fixed inset-0 overflow-hidden -z-0"></div>
+
+<div class="relative z-10 min-h-[100svh] flex flex-col">
+
+  <!-- header: brand + progress -->
+  <header class="px-5 sm:px-8 pt-5 pb-3">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber temp-dot text-amber"></span>
+        <span class="display text-white text-base font-semibold tracking-tight">S-Light</span>
+      </div>
+      <span id="counter" class="mono text-[10px] uppercase tracking-[0.18em] text-white/45"></span>
+    </div>
+    <div class="max-w-xl mx-auto mt-3 h-[3px] rounded-full bg-white/10 overflow-hidden">
+      <div id="bar" class="h-full rounded-full bg-amber" style="width:0%"></div>
+    </div>
+  </header>
+
+  <!-- the question -->
+  <main class="flex-1 flex items-center justify-center px-5 sm:px-8 py-4">
+    <div id="card" class="w-full max-w-xl"></div>
+  </main>
+
+  <footer class="px-5 sm:px-8 pb-7 pt-2">
+    <p class="max-w-xl mx-auto mono text-[10px] uppercase tracking-[0.16em] text-white/30 text-center">
+      Anonymous · CREO Hackathon 2026
+    </p>
+  </footer>
+</div>
+
+<script>
+/* ============================================================
+   S-Light shared-space survey
+   Single file. Submits one JSON row per response to a Google
+   Apps Script web app (see SETUP.md). No tracking, no storage.
+   ============================================================ */
+
+const CONFIG = {
+  // 1) Deploy the Apps Script web app (SETUP.md), 2) paste its /exec URL here:
+  endpoint: 'https://script.google.com/macros/s/AKfycbxVidUip3xhdGDeXjuLj11b_L2bFP54snfX_u09xL_fk9zSkRGkOIjlhlOrTQt_MtYqTQ/exec',
+  // Where the closing "See S-Light" button points:
+  landingUrl: 'https://amaranth-jessalin-45.tiiny.site/#access',
+};
+
+/* The three S-Light scenes, identical to the landing hero. */
+const SCENES = {
+  focus:    { core:'#CFE6FF', edge:'#6FA9E8', amb:'rgba(120,170,230,0.10)', name:'Focus',    temp:'4000K', lux:'500 lx', mood:'crisp & alert', label:'Focus · 4000K (cool)' },
+  together: { core:'#FFE3B8', edge:'#F0B86A', amb:'rgba(240,184,106,0.10)', name:'Together', temp:'3500K', lux:'350 lx', mood:'open & easy',    label:'Together · 3500K (neutral)' },
+  unwind:   { core:'#FFCB8C', edge:'#E8853B', amb:'rgba(232,133,59,0.12)',  name:'Unwind',   temp:'2700K', lux:'180 lx', mood:'soft & calm',    label:'Unwind · 2700K (warm)' },
+};
+
+const SWATCHES = [
+  {name:'Amber',     hex:'#EFA14C'}, {name:'Terracotta', hex:'#C56A4E'},
+  {name:'Rose',      hex:'#D98A9E'}, {name:'Plum',       hex:'#6B4E71'},
+  {name:'Sky',       hex:'#6FA9E8'}, {name:'Teal',       hex:'#3F8E8C'},
+  {name:'Forest',    hex:'#3E5F4A'}, {name:'Sage',       hex:'#9CB39A'},
+  {name:'Cream',     hex:'#EDE6D8'}, {name:'Charcoal',   hex:'#2B2723'},
+];
+
+/* Response state, in memory only. */
+const R = {
+  role:'', roleOther:'', workType:'', shareSpace:'', activities:[], bothers:'',
+  lightingFit:'', wantedChange:'', wantedWhy:'', productiveTime:'',
+  focusHelps:'', focusRuins:'', screenOrPaper:'', favColour:'', favLight:'',
+  idealControl:'', email:''
+};
+
+/* ---- Step definitions. type drives the renderer. ---- */
+const STEPS = [
+  { type:'intro' },
+
+  { type:'single', key:'role', q:'What best describes you?',
+    options:['Student','Professor','Staff','Mentor','Technical expert','Other'],
+    other:true, otherKey:'roleOther', otherLabel:'Tell us your role' },
+
+  { type:'text', key:'workType', q:'What kind of work or study do you do?',
+    placeholder:'e.g. engineering student, designer, researcher', optional:true },
+
+  { type:'single', key:'shareSpace', q:'Do you share your work or study space with others?',
+    options:['Yes, most of the time','Sometimes','No, I am usually alone'] },
+
+  { type:'multi', key:'activities', q:'What do you do most in these spaces?', hint:'Pick all that apply',
+    options:['Focused solo work','Group work or meetings','Presentations','Reading or studying','Video calls','Creative work'] },
+
+  { type:'textarea', key:'bothers', q:'When you share a space, what bothers you most?',
+    hint:'Think of the last time it happened', placeholder:'Write whatever comes to mind', optional:true },
+
+  { type:'single', key:'lightingFit', q:'When you work or study, how often does the lighting feel right for what you are doing?',
+    options:['Always','Often','Sometimes','Rarely'] },
+
+  { type:'yesno', key:'wantedChange',
+    q:'Have you ever wanted to change the lighting in a shared space but felt you could not or should not?',
+    whenYes:{ whyKey:'wantedWhy', whyLabel:'What stopped you?' } },
+
+  { type:'single', key:'productiveTime', q:'When do you feel most productive?',
+    options:['Early morning','Morning','Afternoon','Evening','Late night'] },
+
+  { type:'dual', q:'What helps you focus, and what ruins it?',
+    aKey:'focusHelps', aLabel:'Helps me focus', aPlaceholder:'e.g. quiet, good light, a clear desk',
+    bKey:'focusRuins', bLabel:'Ruins my focus', bPlaceholder:'e.g. glare, noise, clutter', optional:true },
+
+  { type:'single', key:'screenOrPaper', q:'Do you mostly work on a screen or tablet, or on paper?',
+    options:['Screen or tablet','Paper','Both equally'] },
+
+  { type:'swatch', key:'favColour', q:'Pick your favourite colour.', hint:'Just for fun', optional:true },
+
+  { type:'scene', key:'favLight', q:'Which of these feels best to work in?',
+    hint:'Tap one, the light changes to match' },
+
+  { type:'single', key:'idealControl', q:'If you could set the light in your space, what would you want?',
+    options:['It adapts automatically to what I am doing','I set it once and it stays','I want full manual control anytime','I do not really mind'] },
+
+  { type:'email', key:'email', q:'Want to try S-Light in your space?',
+    body:'Leave an email if you would like to hear how it goes. Completely optional.' },
+
+  { type:'thanks' },
+];
+
+/* Steps that count toward the progress bar (everything but intro and thanks). */
+const QUESTION_STEPS = STEPS.filter(s => s.type !== 'intro' && s.type !== 'thanks').length;
+
+let idx = 0;
+const card = document.getElementById('card');
+const bar = document.getElementById('bar');
+const counter = document.getElementById('counter');
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function applyScene(key){
+  const s = SCENES[key]; if(!s) return;
+  const root = document.documentElement;
+  root.style.setProperty('--glow-core', s.core);
+  root.style.setProperty('--glow-edge', s.edge);
+  root.style.setProperty('--ambient', s.amb);
+}
+
+function progress(){
+  // How many question steps are at or before the current index.
+  let done = 0;
+  for(let i=0;i<=idx && i<STEPS.length;i++){
+    if(STEPS[i].type!=='intro' && STEPS[i].type!=='thanks') done++;
+  }
+  const step = STEPS[idx];
+  if(step.type==='intro'){ bar.style.width='0%'; counter.textContent=''; return; }
+  if(step.type==='thanks'){ bar.style.width='100%'; counter.textContent='Done'; return; }
+  bar.style.width = Math.round((done/QUESTION_STEPS)*100) + '%';
+  counter.textContent = done + ' / ' + QUESTION_STEPS;
+}
+
+function go(n){
+  const next = Math.max(0, Math.min(STEPS.length-1, n));
+  if(reduceMotion){ idx=next; render(); return; }
+  card.classList.add('swap-out');
+  setTimeout(()=>{ idx=next; render(); card.classList.remove('swap-out'); window.scrollTo(0,0); }, 220);
+}
+
+/* ---------- small DOM helpers ---------- */
+function el(tag, cls, html){ const e=document.createElement(tag); if(cls)e.className=cls; if(html!=null)e.innerHTML=html; return e; }
+function qTitle(text, hint){
+  const wrap = el('div','mb-7');
+  if(hint) wrap.appendChild(el('p','mono text-[11px] uppercase tracking-[0.18em] text-amber/80 mb-3', hint));
+  wrap.appendChild(el('h2','display text-white font-semibold leading-[1.12] text-[clamp(1.5rem,5.5vw,2.2rem)]', text));
+  return wrap;
+}
+function navRow(opts){
+  // opts: { back:bool, next:bool, nextLabel, onNext, skip:bool, onSkip }
+  const row = el('div','mt-8 flex items-center gap-3');
+  if(opts.back!==false && idx>0){
+    const b = el('button','mono text-[12px] uppercase tracking-[0.16em] text-white/45 hover:text-white transition px-1 py-2','Back');
+    b.onclick = ()=>go(idx-1); row.appendChild(b);
+  }
+  const spacer = el('div','flex-1'); row.appendChild(spacer);
+  if(opts.skip){
+    const s = el('button','mono text-[12px] uppercase tracking-[0.16em] text-white/40 hover:text-white transition px-2 py-2','Skip');
+    s.onclick = opts.onSkip || (()=>go(idx+1)); row.appendChild(s);
+  }
+  if(opts.next){
+    const n = el('button','bg-amber hover:bg-amberdeep text-ink font-semibold rounded-full px-7 py-3 transition shadow-[0_14px_40px_-16px_#EFA14C]', opts.nextLabel||'Next');
+    n.onclick = opts.onNext || (()=>go(idx+1)); row.appendChild(n);
+  }
+  return row;
+}
+
+/* ---------- renderers per type ---------- */
+function render(){
+  const step = STEPS[idx];
+  card.innerHTML = '';
+  progress();
+
+  if(step.type==='intro') return renderIntro();
+  if(step.type==='single') return renderSingle(step);
+  if(step.type==='multi') return renderMulti(step);
+  if(step.type==='text') return renderText(step,false);
+  if(step.type==='textarea') return renderText(step,true);
+  if(step.type==='dual') return renderDual(step);
+  if(step.type==='yesno') return renderYesNo(step);
+  if(step.type==='swatch') return renderSwatch(step);
+  if(step.type==='scene') return renderScene(step);
+  if(step.type==='email') return renderEmail(step);
+  if(step.type==='thanks') return renderThanks();
+}
+
+function renderIntro(){
+  card.appendChild(el('p','mono text-[11px] uppercase tracking-[0.22em] text-white/50 mb-6','S-Light · 2 minute survey'));
+  card.appendChild(el('h1','display text-white font-semibold leading-[1.04] text-[clamp(2rem,8vw,3.2rem)]','How does light fit the way you work?'));
+  card.appendChild(el('p','mt-5 text-white/65 text-lg leading-relaxed',
+    'We are designing lighting for shared spaces, and we want to understand how you actually work and study. No right answers, no names, about two minutes.'));
+  const start = el('button','mt-9 bg-amber hover:bg-amberdeep text-ink font-semibold text-base rounded-full px-8 py-3.5 transition shadow-[0_14px_40px_-14px_#EFA14C]','Start');
+  start.onclick = ()=>go(1);
+  card.appendChild(start);
+  card.appendChild(el('p','mt-6 mono text-[10px] uppercase tracking-[0.16em] text-white/30','Anonymous · no tracking'));
+}
+
+function renderSingle(step){
+  card.appendChild(qTitle(step.q, step.hint));
+  const list = el('div','flex flex-col gap-2.5');
+  const otherBox = el('div', 'mt-3 '+(R[step.key]==='Other'?'':'hidden'));
+  step.options.forEach(opt=>{
+    const b = el('button','opt mono text-[15px] rounded-2xl px-5 py-3.5 text-left w-full', opt);
+    const selected = R[step.key]===opt;
+    b.setAttribute('aria-pressed', String(selected));
+    b.onclick = ()=>{
+      R[step.key] = opt;
+      list.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed', String(x.textContent===opt)));
+      if(step.other && opt===step.options.find(o=>o==='Other')){
+        otherBox.classList.remove('hidden');
+        const inp = otherBox.querySelector('input'); if(inp) inp.focus();
+      } else {
+        if(step.other){ otherBox.classList.add('hidden'); R[step.otherKey]=''; }
+        setTimeout(()=>go(idx+1), 300); // auto-advance on a clean single pick
+      }
+    };
+    list.appendChild(b);
+  });
+  card.appendChild(list);
+
+  if(step.other){
+    const inp = el('input','field w-full rounded-2xl px-5 py-3.5 text-[15px]');
+    inp.placeholder = step.otherLabel || 'Tell us more';
+    inp.value = R[step.otherKey] || '';
+    inp.oninput = ()=> R[step.otherKey]=inp.value;
+    otherBox.appendChild(inp);
+    card.appendChild(otherBox);
+    // when "Other" is chosen we need an explicit Next
+    card.appendChild(navRow({ next:true, onNext:()=>go(idx+1) }));
+  }
+}
+
+function renderMulti(step){
+  card.appendChild(qTitle(step.q, step.hint));
+  const list = el('div','flex flex-wrap gap-2.5');
+  step.options.forEach(opt=>{
+    const b = el('button','opt mono text-[14px] rounded-full px-4 py-2.5', opt);
+    b.setAttribute('aria-pressed', String(R[step.key].includes(opt)));
+    b.onclick = ()=>{
+      const i = R[step.key].indexOf(opt);
+      if(i>=0) R[step.key].splice(i,1); else R[step.key].push(opt);
+      b.setAttribute('aria-pressed', String(R[step.key].includes(opt)));
+    };
+    list.appendChild(b);
+  });
+  card.appendChild(list);
+  card.appendChild(navRow({ next:true, skip:true }));
+}
+
+function renderText(step, multiline){
+  card.appendChild(qTitle(step.q, step.hint));
+  const inp = multiline
+    ? el('textarea','field w-full rounded-2xl px-5 py-4 text-[15px] leading-relaxed')
+    : el('input','field w-full rounded-2xl px-5 py-3.5 text-[15px]');
+  if(multiline) inp.rows = 4;
+  inp.placeholder = step.placeholder || '';
+  inp.value = R[step.key] || '';
+  inp.oninput = ()=> R[step.key]=inp.value;
+  if(!multiline) inp.onkeydown = (e)=>{ if(e.key==='Enter'){ e.preventDefault(); go(idx+1); } };
+  card.appendChild(inp);
+  card.appendChild(navRow({ next:true, skip: !!step.optional }));
+  setTimeout(()=>inp.focus(), 60);
+}
+
+function renderDual(step){
+  card.appendChild(qTitle(step.q, step.hint));
+  const mk = (label, key, ph)=>{
+    const w = el('div','mb-4');
+    w.appendChild(el('p','mono text-[11px] uppercase tracking-[0.16em] text-white/50 mb-2', label));
+    const inp = el('input','field w-full rounded-2xl px-5 py-3.5 text-[15px]');
+    inp.placeholder = ph || ''; inp.value = R[key] || '';
+    inp.oninput = ()=> R[key]=inp.value;
+    w.appendChild(inp); return w;
+  };
+  card.appendChild(mk(step.aLabel, step.aKey, step.aPlaceholder));
+  card.appendChild(mk(step.bLabel, step.bKey, step.bPlaceholder));
+  card.appendChild(navRow({ next:true, skip: !!step.optional }));
+}
+
+function renderYesNo(step){
+  card.appendChild(qTitle(step.q, step.hint));
+  const list = el('div','flex gap-2.5');
+  const whyBox = el('div','mt-4 '+(R[step.key]==='Yes'?'':'hidden'));
+  ['Yes','No'].forEach(opt=>{
+    const b = el('button','opt mono text-[15px] rounded-2xl px-7 py-3.5', opt);
+    b.setAttribute('aria-pressed', String(R[step.key]===opt));
+    b.onclick = ()=>{
+      R[step.key]=opt;
+      list.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed', String(x.textContent===opt)));
+      if(opt==='Yes'){ whyBox.classList.remove('hidden'); }
+      else { whyBox.classList.add('hidden'); R[step.whenYes.whyKey]=''; setTimeout(()=>go(idx+1), 300); }
+    };
+    list.appendChild(b);
+  });
+  card.appendChild(list);
+
+  whyBox.appendChild(el('p','mono text-[11px] uppercase tracking-[0.16em] text-white/50 mb-2', step.whenYes.whyLabel));
+  const inp = el('input','field w-full rounded-2xl px-5 py-3.5 text-[15px]');
+  inp.placeholder = 'Optional';
+  inp.value = R[step.whenYes.whyKey] || '';
+  inp.oninput = ()=> R[step.whenYes.whyKey]=inp.value;
+  whyBox.appendChild(inp);
+  whyBox.appendChild(navRow({ next:true }));
+  card.appendChild(whyBox);
+}
+
+function renderSwatch(step){
+  card.appendChild(qTitle(step.q, step.hint));
+  const grid = el('div','grid grid-cols-5 gap-3 sm:gap-4');
+  SWATCHES.forEach(sw=>{
+    const stored = sw.name+' ('+sw.hex+')';
+    const b = el('button','swatch aspect-square rounded-2xl');
+    b.style.background = sw.hex;
+    b.title = sw.name;
+    b.setAttribute('aria-label', sw.name);
+    b.setAttribute('aria-pressed', String(R[step.key]===stored));
+    b.onclick = ()=>{
+      R[step.key]=stored;
+      grid.querySelectorAll('.swatch').forEach(x=>x.setAttribute('aria-pressed','false'));
+      b.setAttribute('aria-pressed','true');
+      pick.textContent = sw.name;
+    };
+    grid.appendChild(b);
+  });
+  card.appendChild(grid);
+  const pick = el('p','mono text-[12px] tracking-[0.1em] text-white/55 mt-4 h-5', R[step.key] ? R[step.key].split(' (')[0] : '');
+  card.appendChild(pick);
+  card.appendChild(navRow({ next:true, skip:true }));
+}
+
+function renderScene(step){
+  card.appendChild(qTitle(step.q, step.hint));
+
+  const pills = el('div','flex flex-wrap gap-2.5');
+  Object.keys(SCENES).forEach(key=>{
+    const s = SCENES[key];
+    const b = el('button','opt mono text-[14px] rounded-full px-5 py-2.5', s.name);
+    b.setAttribute('aria-pressed', String(R[step.key]===s.label));
+    b.onclick = ()=>{
+      R[step.key]=s.label;
+      applyScene(key);
+      pills.querySelectorAll('.opt').forEach(x=>x.setAttribute('aria-pressed','false'));
+      b.setAttribute('aria-pressed','true');
+      swapReadout(s);
+    };
+    pills.appendChild(b);
+  });
+  card.appendChild(pills);
+
+  // live instrument readout, same idea as the landing hero
+  const rd = el('div','mt-7 flex flex-wrap items-end gap-x-8 gap-y-4');
+  rd.innerHTML =
+    '<div><p class="mono text-[10px] uppercase tracking-[0.2em] text-white/40">Colour temp</p><p id="rdTemp" class="mono text-white text-xl readout-swap">'+SCENES.focus.temp+'</p></div>'+
+    '<div><p class="mono text-[10px] uppercase tracking-[0.2em] text-white/40">Brightness</p><p id="rdLux" class="mono text-white text-xl readout-swap">'+SCENES.focus.lux+'</p></div>'+
+    '<div><p class="mono text-[10px] uppercase tracking-[0.2em] text-white/40">Feel</p><p id="rdMood" class="text-white/85 text-lg readout-swap">'+SCENES.focus.mood+'</p></div>';
+  card.appendChild(rd);
+
+  function swapReadout(s){
+    const t=document.getElementById('rdTemp'), l=document.getElementById('rdLux'), m=document.getElementById('rdMood');
+    [t,l,m].forEach(x=>x&&x.classList.add('out'));
+    setTimeout(()=>{ if(t)t.textContent=s.temp; if(l)l.textContent=s.lux; if(m)m.textContent=s.mood; [t,l,m].forEach(x=>x&&x.classList.remove('out')); }, 180);
+  }
+
+  // On revisit (Back), restore the previously chosen scene so glow and readout match the pressed pill.
+  if(R[step.key]){
+    const prevKey = Object.keys(SCENES).find(k => SCENES[k].label === R[step.key]);
+    if(prevKey){
+      applyScene(prevKey);
+      const s = SCENES[prevKey];
+      document.getElementById('rdTemp').textContent = s.temp;
+      document.getElementById('rdLux').textContent  = s.lux;
+      document.getElementById('rdMood').textContent = s.mood;
+    }
+  }
+
+  card.appendChild(navRow({ next:true, skip:true }));
+}
+
+function renderEmail(step){
+  card.appendChild(qTitle(step.q, step.hint));
+  card.appendChild(el('p','text-white/65 text-base leading-relaxed -mt-3 mb-5', step.body));
+  const inp = el('input','field w-full rounded-full px-5 py-3.5 text-[15px]');
+  inp.type='email'; inp.placeholder='you@yourspace.com'; inp.value=R[step.key]||'';
+  inp.oninput = ()=> R[step.key]=inp.value;
+  card.appendChild(inp);
+  const msg = el('p','mono text-[12px] text-amber mt-3 h-5','');
+  card.appendChild(msg);
+
+  const row = el('div','mt-7 flex items-center gap-3');
+  if(idx>0){ const back=el('button','mono text-[12px] uppercase tracking-[0.16em] text-white/45 hover:text-white transition px-1 py-2','Back'); back.onclick=()=>go(idx-1); row.appendChild(back); }
+  row.appendChild(el('div','flex-1'));
+  const skip = el('button','mono text-[12px] uppercase tracking-[0.16em] text-white/40 hover:text-white transition px-2 py-2','Skip');
+  skip.onclick = ()=>{ R[step.key]=''; finish(); };
+  row.appendChild(skip);
+  const send = el('button','bg-amber hover:bg-amberdeep text-ink font-semibold rounded-full px-7 py-3 transition shadow-[0_14px_40px_-16px_#EFA14C]','Send');
+  send.onclick = ()=>{
+    if(inp.value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inp.value)){ msg.textContent='That email does not look right.'; return; }
+    finish();
+  };
+  row.appendChild(send);
+  card.appendChild(row);
+}
+
+function renderThanks(){
+  card.appendChild(el('p','mono text-[11px] uppercase tracking-[0.22em] text-white/50 mb-6','Submitted'));
+  card.appendChild(el('h1','display text-white font-semibold leading-[1.05] text-[clamp(2rem,8vw,3.2rem)]','Thank you.'));
+  card.appendChild(el('p','mt-5 text-white/65 text-lg leading-relaxed',
+    'Your answers help us design light that fits how people actually work and study, instead of one fixed setting for everyone.'));
+  const a = el('a','mt-9 inline-block bg-amber hover:bg-amberdeep text-ink font-semibold rounded-full px-8 py-3.5 transition shadow-[0_14px_40px_-14px_#EFA14C]','See S-Light');
+  a.href = CONFIG.landingUrl; a.target='_blank'; a.rel='noopener';
+  card.appendChild(a);
+
+  // gentle scene cycle on the closing screen
+  if(!reduceMotion){
+    const order=['together','unwind','focus','together']; let i=0;
+    applyScene(order[0]);
+    const t=setInterval(()=>{ i++; if(i>=order.length){clearInterval(t);return;} applyScene(order[i]); }, 2600);
+  }
+}
+
+/* ---------- finish + send ---------- */
+async function finish(){
+  go(STEPS.length-1); // show thanks immediately, do not make people wait on the network
+  await submit();
+}
+
+async function submit(){
+  const payload = {
+    role:R.role, roleOther:R.roleOther, workType:R.workType, shareSpace:R.shareSpace,
+    activities:(R.activities||[]).join('; '), bothers:R.bothers, lightingFit:R.lightingFit,
+    wantedChange:R.wantedChange, wantedWhy:R.wantedWhy, productiveTime:R.productiveTime,
+    focusHelps:R.focusHelps, focusRuins:R.focusRuins, screenOrPaper:R.screenOrPaper,
+    favColour:R.favColour, favLight:R.favLight, idealControl:R.idealControl, email:R.email,
+    lang:'en', userAgent: (navigator.userAgent||'')
+  };
+  console.log('[S-Light survey] submitting response:', payload);
+  if(!CONFIG.endpoint || CONFIG.endpoint.indexOf('PASTE_')===0){
+    console.warn('[S-Light survey] endpoint not set. Running in test mode, nothing was sent. Set CONFIG.endpoint to your Apps Script /exec URL.');
+    return;
+  }
+  try{
+    await fetch(CONFIG.endpoint, {
+      method:'POST', mode:'no-cors',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify(payload)
+    });
+    console.log('[S-Light survey] response sent (opaque, assumed ok).');
+  }catch(err){
+    console.error('[S-Light survey] network error while sending:', err);
+  }
+}
+
+/* boot */
+applyScene('focus');
+render();
+</script>
+</body>
+</html>
